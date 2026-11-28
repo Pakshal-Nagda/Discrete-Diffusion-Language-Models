@@ -3,6 +3,7 @@ import torch.nn.functional as F
 
 class DiffusionLoss(nn.Module):
     def __init__(self, dlm):
+        super().__init__()
         self.dlm = dlm
 
     def forward(self, y_pred, y, t=None):
@@ -10,8 +11,9 @@ class DiffusionLoss(nn.Module):
 
 class MDLMLoss(DiffusionLoss):
     def forward(self, y_pred, y, t=None):
-        if not t:
+        if t is None:
             raise ValueError('t is required for the computation of MDLMLoss')
         alpha = self.dlm.noise.alpha(t)
         rate = self.dlm.noise.alpha.rate(t)
-        return (rate / (1 - alpha)) @ F.cross_entropy(y_pred, y, reduction='none').sum(dim=-1)
+        ce = F.cross_entropy(y_pred.flatten(0, -2), y.flatten(), reduction='none').reshape_as(y)
+        return (rate / (1 - alpha)) @ ce.sum(dim=-1)

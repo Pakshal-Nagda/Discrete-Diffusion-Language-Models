@@ -17,7 +17,7 @@ class MDLM(nn.Module):
             X.unsqueeze(0)                                              # Shape: [b, n]
         if self.training:
             t = self.sampler.init(X)                                    # Shape: [b]
-            Xt = batch_index(self.noise.prod(t), X)                     # Shape: [b, n, Vt]
+            Xt = self.noise.forward(X, t)                               # Shape: [b, n, Vt]
             return t, self.model(self.sampler.sample(Xt))               # Shape: [b, n, V0]
         Xt = F.one_hot(X, self.model.vocab_size).type(torch.float32)    # Shape: [b, n, Vt]
         for s, t in self.sampler.steps(Xt):

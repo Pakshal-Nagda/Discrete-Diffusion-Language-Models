@@ -13,6 +13,9 @@ class Schedule:
     def prod(self, s, t=None):
         pass
 
+    def forward(self, X, t):
+        return batch_index(self.prod(t), X)
+
     def infer(self, X0, Xt, s, t):
         # WARNING: Very inefficient implementation with memory requirements O(BNV^2)
         # Redefine for all inherited classes by simplifying mathematically
@@ -25,7 +28,6 @@ class Schedule:
         num = term_1[:, None] * term_2.unsqueeze(-3)    # Shape: [b, n, Vs, V0]
         Xs = torch.einsum('bnv,bnsv->bns', X0, (num / deno.unsqueeze(-2)))
         Xs /= Xs.sum(dim=-1, keepdim=True)              # Shape: [b, n, Vs]
-        print('here')
         return Xs
 
 class Uniform(Schedule):
@@ -34,7 +36,7 @@ class Uniform(Schedule):
 
     def prod(self, s, t=None):
         if t is None:
-            s, t = 0, s
+            s, t = torch.zeros_like(s), s
         alpha = (self.alpha(t) / self.alpha(s))[:, None, None]
         return alpha * torch.eye(self.V) + (1 - alpha) * self.pi((self.V,))
 
@@ -46,9 +48,13 @@ class Absorbing(Schedule):
 
     def prod(self, s, t=None):
         if t is None:
-            s, t = 0, s
+            s, t = torch.zeros_like(s), s
         alpha = (self.alpha(t) / self.alpha(s))[:, None, None]
         return alpha * torch.eye(self.V) + (1 - alpha) * self.pi((self.V,))
+
+    def forward(self, X, t):
+        alpha = self.alpha(t)[:, None, None]
+        return alpha * F.one_hot(X, self.V) + (1 - alpha) * self.pi(X.shape)
 
     def infer(self, X0, Xt, s, t):
         mask = (Xt != self.V - 1)

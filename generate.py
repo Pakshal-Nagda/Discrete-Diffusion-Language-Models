@@ -19,7 +19,7 @@ def generate(model: MDLM, tokenizer, prefill: str, length: int):
 
 if __name__ == '__main__':
     
-    from noise_schedule import Uniform, Linear
+    from noise_schedule import Absorbing, Linear
     from sampler import Sampler
     from transformers import AutoTokenizer
     from models import BaseModel
@@ -27,7 +27,7 @@ if __name__ == '__main__':
     tokenizer = AutoTokenizer.from_pretrained('gpt2', pad_token='<|endoftext|>', mask_token='[MASK]')
 
     model = MDLM(BaseModel(8, len(tokenizer.vocab), 2, 2),
-                Uniform(len(tokenizer.vocab), Linear()),
+                Absorbing(len(tokenizer.vocab), Linear()),
                 Sampler(5))
 
     print(generate(model, tokenizer, '', 10))
