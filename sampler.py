@@ -12,7 +12,7 @@ class Sampler:
         t = torch.linspace(0, 1, self.n_steps,)[:, None] + \
             torch.rand((self.n_steps,) + X.shape[:1], generator=self.rng) / self.n_steps
         t[-1] = 1
-        return zip(t[:-1], t[1:])
+        return zip(reversed(t[:-1]), reversed(t[1:]))
 
     def sample(self, probs):
         return torch.multinomial(
