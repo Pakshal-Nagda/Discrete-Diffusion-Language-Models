@@ -16,4 +16,4 @@ class MDLMLoss(DiffusionLoss):
         alpha = self.dlm.noise.alpha(t)
         rate = self.dlm.noise.alpha.rate(t)
         ce = F.cross_entropy(y_pred.flatten(0, -2), y.flatten(), reduction='none').reshape_as(y)
-        return (rate / (1 - alpha)) @ ce.sum(dim=-1)
+        return -(rate / (1 - alpha)) @ ce.sum(dim=-1)
