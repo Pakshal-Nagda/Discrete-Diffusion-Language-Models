@@ -8,9 +8,10 @@ class Sampler:
     def init(self, X):
         return torch.rand(X.shape[:-1], generator=self.rng)
 
-    def steps(self, X):
-        t = torch.linspace(0, 1, self.n_steps,)[:, None] + \
-            torch.rand((self.n_steps,) + X.shape[:1], generator=self.rng) / self.n_steps
+    def steps(self, X, n_steps=None):
+        n_steps = n_steps or self.n_steps
+        t = torch.linspace(0, 1, n_steps,)[:, None] + \
+            torch.rand((n_steps,) + X.shape[:1], generator=self.rng) / n_steps
         t[-1] = 1
         return zip(reversed(t[:-1]), reversed(t[1:]))
 
