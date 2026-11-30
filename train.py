@@ -3,7 +3,6 @@ from torch import optim
 from torch.utils.data import Dataset, DataLoader
 from mdlm import MDLM
 from losses import DiffusionLoss
-from utils import verify_tokenizer
 
 class DLMDataset(Dataset):
     def __init__(self, data):
@@ -35,7 +34,7 @@ def validate(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss):
     total_loss = 0
     model.eval()
     for t, corrupted, clean in dataloader:
-        pred = model(corrupted)
+        _, pred = model(corrupted, t)
         loss = loss_fn(pred, clean, t)
         total_loss += loss.item()
     return total_loss / len(dataloader)
@@ -69,21 +68,6 @@ def train(
         print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val loss: {val_loss:.3f}')
     return train_history, val_history
 
-def generate(model: MDLM, tokenizer, prefill: str, length: int):
-    verify_tokenizer(tokenizer)
-    mask_idx = tokenizer.encode(tokenizer.mask_token)
-    X = tokenizer.encode(prefill)
-    if len(X) >= length:
-        raise ValueError('No space for new tokens!')
-    X += mask_idx * (length - len(X))
-    X = torch.tensor([X], dtype=torch.long)
-    model.eval()
-    with torch.no_grad():
-        logits = model(X)
-    prob = torch.softmax(logits, dim=-1)
-    generation = prob.argmax(dim=-1)
-    return tokenizer.decode(generation)
-
 if __name__ == '__main__':
     
     from noise_schedule import Absorbing, Loglinear
@@ -107,7 +91,7 @@ if __name__ == '__main__':
     val_loader = DataLoader(val_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
 
     tokenizer.add_special_tokens({'mask_token': '[MASK]'})
-    model = MDLM(BaseModel(8, len(tokenizer.vocab), 2, 2),
+    model = MDLM(BaseModel(256, len(tokenizer.vocab), 6, 4, 1024, tokenizer.convert_tokens_to_ids(tokenizer.pad_token)),
                 Absorbing(len(tokenizer.vocab), Loglinear()),
                 Sampler(4))
 

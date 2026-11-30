@@ -1,7 +1,6 @@
 import torch
 from torch import nn
 import torch.nn.functional as F
-from utils import batch_index
 
 class MDLM(nn.Module):
     def __init__(self, base_model, noise, sampler):
@@ -10,18 +9,29 @@ class MDLM(nn.Module):
         self.noise = noise
         self.sampler = sampler
 
-    def forward(self, X):
+    def forward(self, X, t=None):
+        X = self._preprocess(X)                                         # Shape: [b, n]
+        if t is None:
+            t = self.sampler.init(X)                                    # Shape: [b]
+            Xt = self.noise.forward(X, t)                               # Shape: [b, n, Vt]
+            X = self.sampler.sample(Xt)                                 # Shape: [b, n]
+        return t, self.model(X)                                         # Shape: [b, n, V0]
+
+    @torch.no_grad()
+    def generate(self, X, n_steps=None):
+        self.eval()
+        X = self._preprocess(X)                                         # Shape: [b, n]
+        Xt = F.one_hot(X, self.model.vocab_size).type(torch.float32)    # Shape: [b, n, Vt]
+        for s, t in self.sampler.steps(Xt, n_steps):
+            Xt = self.sampler.sample(Xt)                                # Shape: [b, n]
+            X0 = self.model(Xt)                                         # Shape: [b, n, V0]
+            Xt = self.noise.infer(X0.softmax(dim=-1), Xt, s, t)         # Shape: [b, n, Vs]
+        probs = self.model(self.sampler.sample(Xt)).softmax(dim=-1)     # Shape: [b, n, V0]
+        return self.sampler.sample(probs)                               # Shape: [b, n]
+
+    def _preprocess(self, X):
         if not isinstance(X, torch.Tensor):
             raise ValueError('The input should be a tensor of indices')
         if len(X.shape) == 1:
             X.unsqueeze(0)                                              # Shape: [b, n]
-        if self.training:
-            t = self.sampler.init(X)                                    # Shape: [b]
-            Xt = self.noise.forward(X, t)                               # Shape: [b, n, Vt]
-            return t, self.model(self.sampler.sample(Xt))               # Shape: [b, n, V0]
-        Xt = F.one_hot(X, self.model.vocab_size).type(torch.float32)    # Shape: [b, n, Vt]
-        for s, t in self.sampler.steps(Xt):
-            Xt = self.sampler.sample(Xt)                                # Shape: [b, n]
-            X0 = self.model(Xt).softmax(dim=-1)                         # Shape: [b, n, V0]
-            Xt = self.noise.infer(X0, Xt, s, t)                         # Shape: [b, n, Vs]
-        return self.model(self.sampler.sample(Xt))                      # Shape: [b, n, V0]
+        return X
