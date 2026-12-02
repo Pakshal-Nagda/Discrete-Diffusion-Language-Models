@@ -3,6 +3,7 @@ from torch import optim
 from torch.utils.data import Dataset, DataLoader
 from mdlm import MDLM
 from losses import DiffusionLoss
+from utils import clean
 
 class DLMDataset(Dataset):
     def __init__(self, data):
@@ -79,9 +80,10 @@ if __name__ == '__main__':
 
     tokenizer = AutoTokenizer.from_pretrained('gpt2', pad_token='<|endoftext|>')
 
-    #dataset = load_dataset("Salesforce/wikitext", "wikitext-2-v1")
-    dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
-               "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
+    dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
+    dataset = clean(dataset)
+    #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
+    #           "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
 
@@ -91,7 +93,7 @@ if __name__ == '__main__':
     val_loader = DataLoader(val_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
 
     tokenizer.add_special_tokens({'mask_token': '[MASK]'})
-    model = MDLM(BaseModel(256, len(tokenizer.vocab), 6, 4, 1024, tokenizer.convert_tokens_to_ids(tokenizer.pad_token)),
+    model = MDLM(BaseModel(256, len(tokenizer.vocab), 6, 4, 1024, tokenizer.pad_token_id),
                 Absorbing(len(tokenizer.vocab), Loglinear()),
                 Sampler(4))
 
