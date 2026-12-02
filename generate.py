@@ -1,14 +1,15 @@
 import torch
 from mdlm import MDLM
 from utils import verify_tokenizer
+from transformers import PreTrainedTokenizer
 
-def generate(model: MDLM, tokenizer, prefill: str, length: int):
+def generate(model: MDLM, tokenizer: PreTrainedTokenizer, prefill: str, length: int):
     verify_tokenizer(tokenizer)
-    mask_idx = tokenizer.encode(tokenizer.mask_token)
-    X = tokenizer(prefill).input_ids
-    if len(X) >= length:
+    mask_idx = tokenizer.mask_token_id
+    X = tokenizer(prefill, add_special_tokens=False).input_ids
+    if len(X) > length:
         raise ValueError('No space for new tokens!')
-    X += mask_idx * (length - len(X))
+    X += [mask_idx] * (length - len(X))
     X = torch.tensor([X], dtype=torch.long)
     generation = model.generate(X)
     return tokenizer.decode(generation)
@@ -17,13 +18,12 @@ if __name__ == '__main__':
     
     from noise_schedule import Absorbing, Linear
     from sampler import Sampler
-    from transformers import AutoTokenizer
-    from models import BaseModel
+    from models import BaseModel, DiffusionTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained('gpt2', pad_token='<|endoftext|>', mask_token='[MASK]')
+    tokenizer = DiffusionTokenizer("vocab.json", mask_token='[MASK]')
 
-    model = MDLM(BaseModel(8, len(tokenizer.vocab), 2, 2, 1024, tokenizer.convert_tokens_to_ids(tokenizer.pad_token)),
-                Absorbing(len(tokenizer.vocab), Linear()),
+    model = MDLM(BaseModel(8, tokenizer.vocab_size, 2, 2, 1024, tokenizer.pad_token_id),
+                Absorbing(tokenizer.vocab_size, Linear()),
                 Sampler(5))
 
-    print(generate(model, tokenizer, 'This is about', 10))
+    print(generate(model, tokenizer, 'Diff[MASK]si[MASK]n LL[MASK]s are[MASK]pretty [MASK]wesom[MASK]', 35))

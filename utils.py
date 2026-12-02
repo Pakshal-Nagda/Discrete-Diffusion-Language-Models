@@ -4,7 +4,7 @@ import re
 def verify_tokenizer(tokenizer):
     '''Check if the mask token is at the end of the vocabulary'''
     mask_idx = tokenizer.encode(tokenizer.mask_token)[0]
-    if mask_idx != len(tokenizer.vocab) - 1:
+    if mask_idx != tokenizer.vocab_size - 1:
         raise ValueError('Mask should be the last token of the vocabulary')
 
 def batch_index(Q, X):

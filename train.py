@@ -3,7 +3,6 @@ from torch import optim
 from torch.utils.data import Dataset, DataLoader
 from mdlm import MDLM
 from losses import DiffusionLoss
-from utils import clean
 
 class DLMDataset(Dataset):
     def __init__(self, data):
@@ -16,7 +15,7 @@ class DLMDataset(Dataset):
         return self.data[key]
 
 def collate_fn(tokenizer):
-    return lambda batch: tokenizer(batch, padding=True, return_tensors='pt')['input_ids']
+    return lambda batch: tokenizer(batch, padding=True, return_tensors='pt', add_special_tokens=False).input_ids
 
 def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss, optimizer: optim.Optimizer):
     total_loss = 0
@@ -73,13 +72,12 @@ if __name__ == '__main__':
     
     from noise_schedule import Absorbing, Loglinear
     from sampler import Sampler
-    from models import BaseModel
+    from models import BaseModel, DiffusionTokenizer
     from losses import MDLMLoss
-    from transformers import AutoTokenizer
     from datasets import load_dataset
+    from utils import clean
 
-    tokenizer = AutoTokenizer.from_pretrained('gpt2', pad_token='<|endoftext|>')
-
+    tokenizer = DiffusionTokenizer('vocab.json')
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
     #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
@@ -92,9 +90,9 @@ if __name__ == '__main__':
                               shuffle=True, generator=torch.Generator().manual_seed(42))
     val_loader = DataLoader(val_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
 
-    tokenizer.add_special_tokens({'mask_token': '[MASK]'})
-    model = MDLM(BaseModel(256, len(tokenizer.vocab), 6, 4, 1024, tokenizer.pad_token_id),
-                Absorbing(len(tokenizer.vocab), Loglinear()),
+    tokenizer.add_mask_token()
+    model = MDLM(BaseModel(256, tokenizer.vocab_size, 6, 4, 2048, tokenizer.pad_token_id),
+                Absorbing(tokenizer.vocab_size, Loglinear()),
                 Sampler(4))
 
     loss_fn = MDLMLoss(model)
