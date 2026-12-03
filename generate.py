@@ -23,7 +23,7 @@ if __name__ == '__main__':
     tokenizer = DiffusionTokenizer("vocab.json", mask_token='[MASK]')
 
     model = MDLM(BaseModel(8, tokenizer.vocab_size, 2, 2, 1024, tokenizer.pad_token_id),
-                Absorbing(tokenizer.vocab_size, Linear()),
+                Absorbing(tokenizer.vocab_size, Linear(), tokenizer.pad_token_id),
                 Sampler(5))
 
     print(generate(model, tokenizer, 'Diff[MASK]si[MASK]n LL[MASK]s are[MASK]pretty [MASK]wesom[MASK]', 35))

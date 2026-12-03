@@ -80,8 +80,8 @@ if __name__ == '__main__':
     tokenizer = DiffusionTokenizer('vocab.json')
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
-    #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
-    #           "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
+    dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
+               "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
 
@@ -92,7 +92,7 @@ if __name__ == '__main__':
 
     tokenizer.add_mask_token()
     model = MDLM(BaseModel(256, tokenizer.vocab_size, 6, 4, 2048, tokenizer.pad_token_id),
-                Absorbing(tokenizer.vocab_size, Loglinear()),
+                Absorbing(tokenizer.vocab_size, Loglinear(), tokenizer.pad_token_id),
                 Sampler(4))
 
     loss_fn = MDLMLoss(model)

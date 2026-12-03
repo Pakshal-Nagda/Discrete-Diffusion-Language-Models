@@ -3,9 +3,10 @@ import torch.nn.functional as F
 from utils import batch_index
 
 class Schedule:
-    def __init__(self, V: int, alpha: Alpha):
+    def __init__(self, V: int, alpha: Alpha, pad_idx: int):
         self.V = V
         self.alpha = alpha
+        self.pad_idx = pad_idx
 
     def pi(self, shape):
         pass
@@ -14,7 +15,10 @@ class Schedule:
         pass
 
     def forward(self, X, t):
-        return batch_index(self.prod(t), X)
+        corrupted = batch_index(self.prod(t), X)
+        corrupted[..., self.pad_idx] = 0
+        corrupted /= corrupted.sum(dim=-1, keepdim=True)
+        return corrupted
 
     def infer(self, X0, Xt, s, t):
         # WARNING: Very inefficient implementation with memory requirements O(BNV^2)
@@ -54,7 +58,9 @@ class Absorbing(Schedule):
 
     def forward(self, X, t):
         alpha = self.alpha(t)[:, None, None]
-        return alpha * F.one_hot(X, self.V) + (1 - alpha) * self.pi(X.shape)
+        corrupted = alpha * F.one_hot(X, self.V) + (1 - alpha) * self.pi(X.shape)
+        corrupted[X == self.pad_idx] = F.one_hot(torch.tensor(self.pad_idx), self.V).type_as(corrupted)
+        return corrupted
 
     def infer(self, X0, Xt, s, t):
         mask = (Xt != self.V - 1)
