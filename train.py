@@ -3,6 +3,7 @@ from torch import optim
 from torch.utils.data import Dataset, DataLoader
 from mdlm import MDLM
 from losses import DiffusionLoss
+from metrics import ppl_single_pass
 
 class DLMDataset(Dataset):
     def __init__(self, data):
@@ -37,7 +38,7 @@ def validate(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss):
         _, pred = model(corrupted, t)
         loss = loss_fn(pred, clean, t)
         total_loss += loss.item()
-    return total_loss / len(dataloader)
+    return total_loss / len(dataloader), ppl_single_pass(model, dataloader)
 
 def train(
     model: MDLM,
@@ -60,13 +61,15 @@ def train(
     # Run epochs
     train_history = []
     val_history = []
+    ppl_history = []
     for epoch in range(epochs):
         train_loss = train_one_epoch(model, train_loader, loss_fn, optimizer)
-        val_loss = validate(model, val_loader, loss_fn)
+        val_loss, val_ppl = validate(model, val_loader, loss_fn)
         train_history.append(train_loss)
         val_history.append(val_loss)
-        print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val loss: {val_loss:.3f}')
-    return train_history, val_history
+        ppl_history.append(val_ppl)
+        print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val loss: {val_loss:.3f} | Val PPL: {val_ppl:.3f}')
+    return train_history, val_history, ppl_history
 
 if __name__ == '__main__':
     
@@ -80,8 +83,8 @@ if __name__ == '__main__':
     tokenizer = DiffusionTokenizer('vocab.json')
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
-    dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
-               "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
+    #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
+    #           "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
 
