@@ -1,12 +1,16 @@
 import torch
 
 class Sampler:
-    def __init__(self, n_steps, seed=108):
+    def __init__(self, n_steps, eps=1e-6, seed=108):
         self.n_steps = n_steps
+        self.eps = eps
         self.rng = torch.Generator().manual_seed(seed)
 
     def init(self, X):
-        return torch.rand(X.shape[:-1], generator=self.rng)
+        out = torch.rand(X.shape[:-1], generator=self.rng)
+        out[out == 0] += self.eps
+        out[out == 1] -= self.eps
+        return out
 
     def steps(self, X, n_steps=None):
         n_steps = n_steps or self.n_steps
