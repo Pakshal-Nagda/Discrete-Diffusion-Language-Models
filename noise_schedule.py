@@ -78,7 +78,7 @@ class Alpha:
         pass
 
 class Linear(Alpha):
-    def __init__(self, M=1e8):
+    def __init__(self, M=10):
         self.M = M
 
     def __call__(self, t):
@@ -96,14 +96,14 @@ class Loglinear(Alpha):
 
 class Cosine(Alpha):
     def __call__(self, t):
-        return torch.cos(torch.pi / 2 * (1 - t))
+        return torch.cos(torch.pi / 2 * t)
 
     def rate(self, t):
-        return torch.pi / 2 * torch.sin(torch.pi / 2 * (1 - t))
+        return -torch.pi / 2 * torch.sin(torch.pi / 2 * t)
 
 class CosineSq(Alpha):
     def __call__(self, t):
-        return torch.cos(torch.pi / 2 * (1 - t)) ** 2
+        return torch.cos(torch.pi / 2 * t) ** 2
 
     def rate(self, t):
-        return torch.pi / 2 * torch.sin(torch.pi * (1 - t))
+        return -torch.pi / 2 * torch.sin(torch.pi * t)
