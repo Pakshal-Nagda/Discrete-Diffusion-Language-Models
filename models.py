@@ -23,7 +23,7 @@ class BaseModel(nn.Module):
 
     def forward(self, X):
         X_embed = self.embed(X) + self.positional(X)
-        X_enc = self.encoder(X_embed)
+        X_enc = self.encoder(X_embed, src_key_padding_mask=(X == self.pad_idx))
         logits = F.pad(self.unembed(X_enc), (0, 1), "constant", -torch.inf)
         unmask = torch.where(X != self.vocab_size - 1)
         logits[unmask] = -torch.inf

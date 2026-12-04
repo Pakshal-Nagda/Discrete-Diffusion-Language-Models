@@ -16,7 +16,7 @@ class DLMDataset(Dataset):
         return self.data[key]
 
 def collate_fn(tokenizer):
-    return lambda batch: tokenizer(batch, padding=True, return_tensors='pt', add_special_tokens=False).input_ids
+    return lambda batch: tokenizer(batch, padding=True, truncation=True, return_tensors='pt', add_special_tokens=False).input_ids
 
 def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss, optimizer: optim.Optimizer):
     total_loss = 0
@@ -80,7 +80,7 @@ if __name__ == '__main__':
     from datasets import load_dataset
     from utils import clean
 
-    tokenizer = DiffusionTokenizer('vocab.json')
+    tokenizer = DiffusionTokenizer('vocab.json', model_max_length=2048)
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
     #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},

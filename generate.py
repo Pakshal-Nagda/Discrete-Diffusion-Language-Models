@@ -5,8 +5,10 @@ from transformers import PreTrainedTokenizer
 
 def generate(model: MDLM, tokenizer: PreTrainedTokenizer, prefill: str, length: int):
     verify_tokenizer(tokenizer)
+    if tokenizer.model_max_length < length:
+        raise ValueError('Input longer than context length')
     mask_idx = tokenizer.mask_token_id
-    X = tokenizer(prefill, add_special_tokens=False).input_ids
+    X = tokenizer(prefill, add_special_tokens=False, truncation=True).input_ids
     if len(X) > length:
         raise ValueError('No space for new tokens!')
     X += [mask_idx] * (length - len(X))
@@ -20,7 +22,7 @@ if __name__ == '__main__':
     from sampler import Sampler
     from models import BaseModel, DiffusionTokenizer
 
-    tokenizer = DiffusionTokenizer("vocab.json", mask_token='[MASK]')
+    tokenizer = DiffusionTokenizer("vocab.json", mask_token='[MASK]', model_max_length=1024)
 
     model = MDLM(BaseModel(8, tokenizer.vocab_size, 2, 2, 1024, tokenizer.pad_token_id),
                 Absorbing(tokenizer.vocab_size, Linear(), tokenizer.pad_token_id),
