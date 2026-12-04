@@ -4,6 +4,7 @@ from torch.utils.data import Dataset, DataLoader
 from mdlm import MDLM
 from losses import DiffusionLoss
 from metrics import ppl_single_pass
+from tqdm import tqdm
 
 class DLMDataset(Dataset):
     def __init__(self, data):
@@ -21,8 +22,9 @@ def collate_fn(tokenizer):
 def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss, optimizer: optim.Optimizer):
     total_loss = 0
     model.train()
-    for batch in dataloader:
-        t, pred = model(batch.to(model.device))
+    for batch in tqdm(dataloader):
+        batch = batch.to(model.device)
+        t, pred = model(batch)
         loss = loss_fn(pred, batch, t)
         optimizer.zero_grad()
         loss.backward()
@@ -52,6 +54,7 @@ def train(
     # Redefine val loader
     val_batches = []
     for batch in val_loader:
+        batch = batch.to(model.device)
         t = model.sampler.init(batch)
         probs = model.noise.forward(batch, t)
         corrupted = model.sampler.sample(probs)
@@ -82,7 +85,8 @@ if __name__ == '__main__':
     from utils import clean
 
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    tokenizer = DiffusionTokenizer('vocab.json', model_max_length=2048)
+    max_length = 1024
+    tokenizer = DiffusionTokenizer('vocab.json', model_max_length=max_length)
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
     #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
@@ -90,15 +94,15 @@ if __name__ == '__main__':
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
 
-    batch_size = 2
+    batch_size = 96
     train_loader = DataLoader(train_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True,
                               shuffle=True, generator=torch.Generator().manual_seed(42))
     val_loader = DataLoader(val_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
 
     tokenizer.add_mask_token()
-    model = MDLM(BaseModel(256, tokenizer.vocab_size, 6, 4, 2048, tokenizer.pad_token_id),
+    model = MDLM(BaseModel(256, tokenizer.vocab_size, 6, 4, max_length, tokenizer.pad_token_id),
                 Absorbing(tokenizer.vocab_size, Loglinear(), tokenizer.pad_token_id),
-                Sampler(4)).to(device)
+                Sampler(4, device=device)).to(device)
 
     loss_fn = MDLMLoss(model)
     optimizer = optim.AdamW(model.parameters(), lr=3e-4)

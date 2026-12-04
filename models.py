@@ -31,7 +31,9 @@ class BaseModel(nn.Module):
         return logits
 
     def positional(self, X):
-        idx = (X != self.pad_idx).cumsum(dim=1)
+        idx = (X != self.pad_idx).cumsum(dim=1) - 1
+        if idx.max() >= self.max_length:
+            raise ValueError('Input longer than context window size')
         return self.pos_embed(idx)
 
 class DiffusionTokenizer(PreTrainedTokenizer):

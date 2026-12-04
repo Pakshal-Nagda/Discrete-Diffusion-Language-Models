@@ -38,8 +38,7 @@ class MDLM(nn.Module):
 
     def _apply(self, fn):
         super()._apply(fn)
-        fn(self.sampler._dummy)
-        fn(self.noise._dummy)
+        self.noise._dummy = fn(self.noise._dummy)
         return self
 
     @property
