@@ -37,7 +37,7 @@ class BaseModel(nn.Module):
 class DiffusionTokenizer(PreTrainedTokenizer):
     def __init__(self, vocab_file, pad_token="[PAD]", **kwargs):
         with open(vocab_file, "r", encoding="utf-8") as f:
-            self.vocab = json.load(f)
+            self.vocab = dict(json.load(f))
         self.ids_to_tokens = {v: k for k, v in self.vocab.items()}
         super().__init__(pad_token=pad_token, **kwargs)
 
@@ -46,21 +46,23 @@ class DiffusionTokenizer(PreTrainedTokenizer):
         return len(self.vocab) + len(self.added_tokens_encoder)
 
     def get_vocab(self):
-        return dict(self.vocab)
+        return self.vocab | self.added_tokens_encoder
 
     def _tokenize(self, text):
         out = []
         i = 0
         while i < len(text):
             if self.pad_token and text.startswith(self.pad_token, i):
-                out.append(self.pad_token_id)
+                out.append(self.pad_token)
                 i += len(self.pad_token)
             elif self.mask_token and text.startswith(self.mask_token, i):
-                out.append(self.mask_token_id)
+                out.append(self.mask_token)
                 i += len(self.mask_token)
             elif text[i] in self.vocab:
                 out.append(text[i])
                 i += 1
+            else:
+                raise ValueError(f'Invalid character: {text[i]} at position {i}')
         return out
 
     def _convert_token_to_id(self, token):
@@ -84,8 +86,8 @@ class DiffusionTokenizer(PreTrainedTokenizer):
         else:
             return _decode(token_ids, skip_special_tokens, clean_up_tokenization_spaces)
 
-    def save_vocabulary(self, save_directory):
-        vocab_file = os.path.join(save_directory, "vocab.json")
+    def save_vocabulary(self, save_directory, filename_prefix=None):
+        vocab_file = os.path.join(save_directory, (f"{filename_prefix}-" if filename_prefix else "") + "vocab.json")
         with open(vocab_file, "w", encoding="utf-8") as f:
             json.dump(self.vocab, f, ensure_ascii=False)
         return (vocab_file,)

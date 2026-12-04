@@ -33,5 +33,5 @@ class MDLM(nn.Module):
         if not isinstance(X, torch.Tensor):
             raise ValueError('The input should be a tensor of indices')
         if len(X.shape) == 1:
-            X.unsqueeze(0)                                              # Shape: [b, n]
+            X = X.unsqueeze(0)                                          # Shape: [b, n]
         return X
