@@ -21,7 +21,7 @@ class MDLM(nn.Module):
     def generate(self, X, n_steps=None):
         self.eval()
         X = self._preprocess(X)                                         # Shape: [b, n]
-        Xt = F.one_hot(X, self.model.vocab_size).type(torch.float32)    # Shape: [b, n, Vt]
+        Xt = F.one_hot(X, self.model.vocab_size).float()                # Shape: [b, n, Vt]
         for s, t in self.sampler.steps(Xt, n_steps):
             Xt = self.sampler.sample(Xt)                                # Shape: [b, n]
             X0 = self.model(Xt)                                         # Shape: [b, n, V0]
@@ -35,3 +35,13 @@ class MDLM(nn.Module):
         if len(X.shape) == 1:
             X = X.unsqueeze(0)                                          # Shape: [b, n]
         return X
+
+    def _apply(self, fn):
+        super()._apply(fn)
+        fn(self.sampler._dummy)
+        fn(self.noise._dummy)
+        return self
+
+    @property
+    def device(self):
+        return next(self.parameters()).device
