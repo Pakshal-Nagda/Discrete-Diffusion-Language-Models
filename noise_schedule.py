@@ -3,10 +3,15 @@ import torch.nn.functional as F
 from utils import batch_index
 
 class Schedule:
-    def __init__(self, V: int, alpha: Alpha, pad_idx: int):
+    def __init__(self, V: int, alpha: Alpha, pad_idx: int, device=None):
         self.V = V
         self.alpha = alpha
         self.pad_idx = pad_idx
+        self._dummy = torch.empty(0, device=device)
+
+    @property
+    def device(self):
+        return self._dummy.device
 
     def pi(self, shape):
         pass
@@ -36,17 +41,17 @@ class Schedule:
 
 class Uniform(Schedule):
     def pi(self, shape):
-        return torch.ones(shape + (self.V,)) / self.V
+        return torch.ones(shape + (self.V,), device=self.device) / self.V
 
     def prod(self, s, t=None):
         if t is None:
             s, t = torch.zeros_like(s), s
         alpha = (self.alpha(t) / self.alpha(s))[:, None, None]
-        return alpha * torch.eye(self.V) + (1 - alpha) * self.pi((self.V,))
+        return alpha * torch.eye(self.V, device=self.device) + (1 - alpha) * self.pi((self.V,))
 
 class Absorbing(Schedule):
     def pi(self, shape):
-        pi_vec = torch.zeros(shape + (self.V,))
+        pi_vec = torch.zeros(shape + (self.V,), device=self.device)
         pi_vec[..., -1] = 1
         return pi_vec
 
@@ -54,12 +59,12 @@ class Absorbing(Schedule):
         if t is None:
             s, t = torch.zeros_like(s), s
         alpha = (self.alpha(t) / self.alpha(s))[:, None, None]
-        return alpha * torch.eye(self.V) + (1 - alpha) * self.pi((self.V,))
+        return alpha * torch.eye(self.V, device=self.device) + (1 - alpha) * self.pi((self.V,))
 
     def forward(self, X, t):
         alpha = self.alpha(t)[:, None, None]
         corrupted = alpha * F.one_hot(X, self.V) + (1 - alpha) * self.pi(X.shape)
-        corrupted[X == self.pad_idx] = F.one_hot(torch.tensor(self.pad_idx), self.V).type_as(corrupted)
+        corrupted[X == self.pad_idx] = F.one_hot(torch.tensor(self.pad_idx, device=self.device), self.V).type_as(corrupted)
         return corrupted
 
     def infer(self, X0, Xt, s, t):

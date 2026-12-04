@@ -22,7 +22,7 @@ def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss,
     total_loss = 0
     model.train()
     for batch in dataloader:
-        t, pred = model(batch)
+        t, pred = model(batch.to(model.device))
         loss = loss_fn(pred, batch, t)
         optimizer.zero_grad()
         loss.backward()
@@ -35,6 +35,7 @@ def validate(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss):
     total_loss = 0
     model.eval()
     for t, corrupted, clean in dataloader:
+        t, corrupted, clean = t.to(model.device), corrupted.to(model.device), clean.to(model.device)
         _, pred = model(corrupted, t)
         loss = loss_fn(pred, clean, t)
         total_loss += loss.item()
@@ -80,6 +81,7 @@ if __name__ == '__main__':
     from datasets import load_dataset
     from utils import clean
 
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
     tokenizer = DiffusionTokenizer('vocab.json', model_max_length=2048)
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
@@ -96,7 +98,7 @@ if __name__ == '__main__':
     tokenizer.add_mask_token()
     model = MDLM(BaseModel(256, tokenizer.vocab_size, 6, 4, 2048, tokenizer.pad_token_id),
                 Absorbing(tokenizer.vocab_size, Loglinear(), tokenizer.pad_token_id),
-                Sampler(4))
+                Sampler(4)).to(device)
 
     loss_fn = MDLMLoss(model)
     optimizer = optim.AdamW(model.parameters(), lr=3e-4)
