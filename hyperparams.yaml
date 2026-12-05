@@ -1,0 +1,33 @@
+seed: 108
+device: auto
+weights: checkpoints/MDLM
+data:
+  path: Salesforce/wikitext
+  name: wikitext-2-raw-v1
+  vocab: vocab.json
+model:
+  _target_: models.BaseModel
+  d_model: 384
+  n_layers: 8
+  n_head: 6
+  max_length: 512
+noise:
+  _target_: noise_schedule.Absorbing
+  alpha:
+    _target_: noise_schedule.Loglinear
+sampler:
+  _target_: sampler.Sampler
+  n_steps: 128
+training:
+  epochs: 50
+  batch_size: 32
+  loss:
+    _target_: losses.MDLMLoss
+  optimizer:
+    _target_: torch.optim.AdamW
+    lr: 5e-4
+    betas: [0.9, 0.95]
+    weight_decay: 0.05
+  save_checkpoints_every: 25
+  metrics_fn:
+    _target_: metrics.mdlm_loss_and_ppl

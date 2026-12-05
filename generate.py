@@ -1,7 +1,12 @@
+import os
 import torch
-from mdlm import MDLM
-from utils import verify_tokenizer
 from transformers import PreTrainedTokenizer
+import hydra
+from hydra.utils import instantiate, to_absolute_path, UNSAFE_DISABLE_EXECUTION_CHECKS
+from omegaconf import DictConfig
+from mdlm import MDLM
+from models import DiffusionTokenizer
+from utils import verify_tokenizer
 
 def generate(model: MDLM, tokenizer: PreTrainedTokenizer, prefill: str, length: int):
     verify_tokenizer(tokenizer)
@@ -16,17 +21,19 @@ def generate(model: MDLM, tokenizer: PreTrainedTokenizer, prefill: str, length: 
     generation = model.generate(X)
     return tokenizer.decode(generation)
 
-if __name__ == '__main__':
-    
-    from noise_schedule import Absorbing, Linear
-    from sampler import Sampler
-    from models import BaseModel, DiffusionTokenizer
+@hydra.main('.', 'hyperparams', execution_whitelist=UNSAFE_DISABLE_EXECUTION_CHECKS)
+def main(cfg: DictConfig):
+    device = cfg.device if cfg.device != 'auto' else 'cuda' if torch.cuda.is_available() else 'cpu'
+    tokenizer = DiffusionTokenizer(to_absolute_path(cfg.data.vocab), model_max_length=cfg.model.max_length)
+    tokenizer.add_mask_token()
+    model = MDLM(
+        instantiate(cfg.model, vocab_size=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, seed=cfg.seed),
+        instantiate(cfg.noise, V=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, device=device),
+        instantiate(cfg.sampler, seed=cfg.seed, device=device)
+    )
+    weightfile = cfg.weightfile or max(os.listdir(to_absolute_path(cfg.weights)), key=lambda x: int(x[6:-3]))
+    model.load_state_dict(torch.load(os.path.join(cfg.weights, weightfile), map_location=device))
+    print(generate(model, tokenizer, cfg.prefill, cfg.length))
 
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    tokenizer = DiffusionTokenizer("vocab.json", mask_token='[MASK]', model_max_length=1024)
-
-    model = MDLM(BaseModel(8, tokenizer.vocab_size, 2, 2, 1024, tokenizer.pad_token_id),
-                Absorbing(tokenizer.vocab_size, Linear(), tokenizer.pad_token_id),
-                Sampler(5, device=device)).to(device)
-
-    print(generate(model, tokenizer, 'Diff[MASK]si[MASK]n LL[MASK]s are[MASK]pretty [MASK]wesom[MASK]', 35))
+if __name__== '__main__':
+    main()

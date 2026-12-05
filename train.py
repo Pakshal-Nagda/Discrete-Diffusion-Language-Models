@@ -1,10 +1,17 @@
+import os
 import torch
 from torch import optim
 from torch.utils.data import Dataset, DataLoader
-from mdlm import MDLM
-from losses import DiffusionLoss
-from metrics import ppl_single_pass
+import hydra
+from hydra.utils import instantiate, to_absolute_path, UNSAFE_DISABLE_EXECUTION_CHECKS
+from omegaconf import DictConfig
 from tqdm import tqdm
+from datasets import load_dataset
+
+from mdlm import MDLM
+from models import DiffusionTokenizer
+from losses import DiffusionLoss
+from utils import clean
 
 class DLMDataset(Dataset):
     def __init__(self, data):
@@ -32,24 +39,16 @@ def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss,
         total_loss += loss.item()
     return total_loss / len(dataloader)
 
-@torch.no_grad()
-def validate(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss):
-    total_loss = 0
-    model.eval()
-    for t, corrupted, clean in dataloader:
-        t, corrupted, clean = t.to(model.device), corrupted.to(model.device), clean.to(model.device)
-        _, pred = model(corrupted, t)
-        loss = loss_fn(pred, clean, t)
-        total_loss += loss.item()
-    return total_loss / len(dataloader), ppl_single_pass(model, dataloader)
-
 def train(
     model: MDLM,
     train_loader: DataLoader,
     val_loader: DataLoader,
     loss_fn: DiffusionLoss,
     optimizer: optim.Optimizer,
-    epochs: int
+    epochs: int,
+    checkpoint_dir: os.PathLike,
+    save_checkpoints_every: int,
+    metrics_fn: DictConfig
 ):
     # Redefine val loader
     val_batches = []
@@ -65,46 +64,37 @@ def train(
     # Run epochs
     train_history = []
     val_history = []
-    ppl_history = []
-    for epoch in range(epochs):
+    os.makedirs(checkpoint_dir, exist_ok=True)
+    for epoch in range(1, epochs + 1):
         train_loss = train_one_epoch(model, train_loader, loss_fn, optimizer)
-        val_loss, val_ppl = validate(model, val_loader, loss_fn)
+        val_metrics = instantiate(metrics_fn, model, val_loader)
         train_history.append(train_loss)
-        val_history.append(val_loss)
-        ppl_history.append(val_ppl)
-        print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val loss: {val_loss:.3f} | Val PPL: {val_ppl:.3f}')
-    return train_history, val_history, ppl_history
+        val_history.append(val_metrics)
+        print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val metrics: {", ".join(f"{met:.3f}" for met in val_metrics)}')
+        if epoch % save_checkpoints_every == 0:
+            torch.save(model.state_dict(), os.path.join(checkpoint_dir, f'epoch_{epoch}.pt'))
+    return train_history, val_history
 
-if __name__ == '__main__':
-    
-    from noise_schedule import Absorbing, Loglinear
-    from sampler import Sampler
-    from models import BaseModel, DiffusionTokenizer
-    from losses import MDLMLoss
-    from datasets import load_dataset
-    from utils import clean
-
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    max_length = 1024
-    tokenizer = DiffusionTokenizer('vocab.json', model_max_length=max_length)
-    dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
-    dataset = clean(dataset)
-    #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
-    #           "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
+@hydra.main('.', 'hyperparams', execution_whitelist=UNSAFE_DISABLE_EXECUTION_CHECKS)
+def main(cfg: DictConfig):
+    device = cfg.device if cfg.device != 'auto' else 'cuda' if torch.cuda.is_available() else 'cpu'
+    tokenizer = DiffusionTokenizer(to_absolute_path(cfg.data.vocab), model_max_length=cfg.model.max_length)
+    dataset = clean(load_dataset(cfg.data.path, cfg.data.name))
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
-
-    batch_size = 96
-    train_loader = DataLoader(train_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True,
-                              shuffle=True, generator=torch.Generator().manual_seed(42))
-    val_loader = DataLoader(val_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
-
+    train_loader = DataLoader(train_data, cfg.training.batch_size, collate_fn=collate_fn(tokenizer), drop_last=True,
+                              shuffle=True, generator=torch.Generator().manual_seed(cfg.seed))
+    val_loader = DataLoader(val_data, cfg.training.batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
     tokenizer.add_mask_token()
-    model = MDLM(BaseModel(256, tokenizer.vocab_size, 6, 4, max_length, tokenizer.pad_token_id),
-                Absorbing(tokenizer.vocab_size, Loglinear(), tokenizer.pad_token_id),
-                Sampler(4, device=device)).to(device)
+    model = MDLM(
+        instantiate(cfg.model, vocab_size=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, seed=cfg.seed),
+        instantiate(cfg.noise, V=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, device=device),
+        instantiate(cfg.sampler, seed=cfg.seed, device=device)
+    ).to(device)
+    loss_fn = instantiate(cfg.training.loss, dlm=model)
+    optimizer = instantiate(cfg.training.optimizer, params=model.parameters())
+    train_hist, val_hist = train(model, train_loader, val_loader, loss_fn, optimizer, cfg.training.epochs,
+        cfg.weights, cfg.training.save_checkpoints_every, cfg.training.metrics_fn)
 
-    loss_fn = MDLMLoss(model)
-    optimizer = optim.AdamW(model.parameters(), lr=3e-4)
-
-    train(model, train_loader, val_loader, loss_fn, optimizer, 100)
+if __name__== '__main__':
+    main()
