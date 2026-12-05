@@ -49,7 +49,8 @@ def train(
     val_loader: DataLoader,
     loss_fn: DiffusionLoss,
     optimizer: optim.Optimizer,
-    epochs: int
+    epochs: int,
+    checkpoint_dir='checkpoints/'
 ):
     # Redefine val loader
     val_batches = []
@@ -73,6 +74,8 @@ def train(
         val_history.append(val_loss)
         ppl_history.append(val_ppl)
         print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val loss: {val_loss:.3f} | Val PPL: {val_ppl:.3f}')
+        if epoch % 25 == 0:
+            torch.save(model.state_dict(), f'{checkpoint_dir}epoch_{epoch}.pt')
     return train_history, val_history, ppl_history
 
 if __name__ == '__main__':
@@ -89,12 +92,12 @@ if __name__ == '__main__':
     tokenizer = DiffusionTokenizer('vocab.json', model_max_length=max_length)
     dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1")
     dataset = clean(dataset)
-    #dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
-    #           "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
+    dataset = {"train": {"text": ["hello how are you", "hi I am just fine", "what about you", "I am also very fine", "How do you do", "I am happy this is working"]},
+               "validation": {"text": ["Diffusion LLMs are pretty awesome", "Hope this code works", "I need more examples", "More more more more"]}}
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
 
-    batch_size = 96
+    batch_size = 2
     train_loader = DataLoader(train_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True,
                               shuffle=True, generator=torch.Generator().manual_seed(42))
     val_loader = DataLoader(val_data, batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
