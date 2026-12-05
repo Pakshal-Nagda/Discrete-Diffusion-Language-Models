@@ -1,5 +1,6 @@
 import torch
 import re
+from anyascii import anyascii
 
 def verify_tokenizer(tokenizer):
     '''Check if the mask token is at the end of the vocabulary'''
@@ -24,6 +25,7 @@ def clean(dataset):
         cleaned = []
         for text in batch["text"]:
             text = text.strip()
+            text = anyascii(text)
             text = re.sub(r'[^\x00-\x7F]', '', text)
             text = re.sub(r'\s+', ' ', text)
             text = re.sub(r'\s(?=[.?,!;:)\]\}])', '', text)

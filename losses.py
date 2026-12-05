@@ -15,5 +15,10 @@ class MDLMLoss(DiffusionLoss):
             raise ValueError('t is required for the computation of MDLMLoss')
         alpha = self.dlm.noise.alpha(t)
         rate = self.dlm.noise.alpha.rate(t)
-        ce = F.cross_entropy(y_pred.flatten(0, -2), y.flatten(), reduction='none').reshape_as(y)
+        ce = F.cross_entropy(
+            y_pred.flatten(0, -2),
+            y.flatten(),
+            reduction='none',
+            ignore_index=self.dlm.model.pad_idx
+        ).reshape_as(y)
         return -(rate / (1 - alpha)) @ ce.sum(dim=-1) / len(y)
