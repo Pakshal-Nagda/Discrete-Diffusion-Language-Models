@@ -26,12 +26,13 @@ class BaseModel(nn.Module):
         X_enc = self.encoder(X_embed, src_key_padding_mask=(X == self.pad_idx))
         logits = F.pad(self.unembed(X_enc), (0, 1), "constant", -torch.inf)
         unmask = torch.where(X != self.vocab_size - 1)
+        logits[..., self.pad_idx] = -torch.inf
         logits[unmask] = -torch.inf
         logits[*unmask, X[unmask]] = 0
         return logits
 
     def positional(self, X):
-        idx = (X != self.pad_idx).cumsum(dim=1) - 1
+        idx = ((X != self.pad_idx).cumsum(dim=1) - 1).clamp(0)
         if idx.max() >= self.max_length:
             raise ValueError('Input longer than context window size')
         return self.pos_embed(idx)
