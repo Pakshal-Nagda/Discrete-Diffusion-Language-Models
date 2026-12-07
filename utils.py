@@ -17,7 +17,7 @@ def batch_index(Q, X):
     return torch.gather(
         Q,
         dim=-2,
-        index=X[:, None].expand(-1, -1, Q.shape[-1])
+        index=X.unsqueeze(-1).expand(-1, -1, Q.shape[-1])
     )
 
 def clean(dataset, max_length):

@@ -60,21 +60,22 @@ class Schedule:
     def forward(self, X, t):
         corrupted = batch_index(self.prod(t), X)
         corrupted[..., self.pad_idx] = 0
+        corrupted[X == self.pad_idx, self.pad_idx] = 1
         corrupted /= corrupted.sum(dim=-1, keepdim=True)
         return corrupted
 
     def infer(self, X0, Xt, s, t):
         # WARNING: Very inefficient implementation with memory requirements O(BNV^2)
         # Redefine for all inherited classes by simplifying mathematically
-        Qst = self.prod(s, t)                           # Shape: [b, Vs, Vt]
-        Qs = self.prod(s)                               # Shape: [b, V0, Vs]
-        Qt = self.prod(t)                               # Shape: [b, V0, Vt]
-        term_1 = batch_index(Qst.mT, Xt)                # Shape: [b, n, Vs]
-        term_2 = Qs.mT                                  # Shape: [b, Vs, V0]
-        deno = batch_index(Qt.mT, Xt)                   # Shape: [b, n, V0]
-        num = term_1[:, None] * term_2.unsqueeze(-3)    # Shape: [b, n, Vs, V0]
+        Qst = self.prod(s, t)                               # Shape: [b, Vs, Vt]
+        Qs = self.prod(s)                                   # Shape: [b, V0, Vs]
+        Qt = self.prod(t)                                   # Shape: [b, V0, Vt]
+        term_1 = batch_index(Qst.mT, Xt)                    # Shape: [b, n, Vs]
+        term_2 = Qs.mT                                      # Shape: [b, Vs, V0]
+        deno = batch_index(Qt.mT, Xt)                       # Shape: [b, n, V0]
+        num = term_1.unsqueeze(-1) * term_2.unsqueeze(-3)   # Shape: [b, n, Vs, V0]
         Xs = torch.einsum('bnv,bnsv->bns', X0, (num / deno.unsqueeze(-2)))
-        Xs /= Xs.sum(dim=-1, keepdim=True)              # Shape: [b, n, Vs]
+        Xs /= Xs.sum(dim=-1, keepdim=True)                  # Shape: [b, n, Vs]
         return Xs
 
 class Uniform(Schedule):
