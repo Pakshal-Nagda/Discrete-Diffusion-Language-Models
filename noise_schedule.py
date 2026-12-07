@@ -3,6 +3,7 @@ import torch.nn.functional as F
 from utils import batch_index
 
 class Alpha:
+    '''Base class for alphas used in noise schedules'''
     def __call__(self, t):
         pass
 
@@ -41,23 +42,31 @@ class CosineSq(Alpha):
         return -torch.pi / 2 * torch.sin(torch.pi * t)
 
 class Schedule:
-    def __init__(self, V: int, alpha: Alpha, pad_idx: int, device=None):
-        self.V = V
+    '''Base class for noise schedule that defines how sequences get corrupted'''
+    def __init__(self, vocab_size: int, alpha: Alpha, pad_idx: int, device=None):
+        self.V = vocab_size
         self.alpha = alpha
         self.pad_idx = pad_idx
         self._dummy = torch.empty(0, device=device)
+        # self._dummy is a trick to determine the device of the model
+        # Whenever the model is moved to a device using model.to(device),
+        # the device of noise_schedule is also updated accordingly.
 
     @property
     def device(self):
         return self._dummy.device
 
     def pi(self, shape):
+        '''Stationary distribution of the noise schedule'''
         pass
 
     def prod(self, s, t=None):
+        '''Effective transition matrix from source timestep `s` to target timestep `t`
+        (or 0 to `s` if `t` is None)'''
         pass
 
     def forward(self, X, t):
+        '''Run forward process starting with clean indices `X` and target timestep `t`'''
         corrupted = batch_index(self.prod(t), X)
         corrupted[..., self.pad_idx] = 0
         corrupted[X == self.pad_idx, self.pad_idx] = 1
@@ -65,6 +74,15 @@ class Schedule:
         return corrupted
 
     def infer(self, X0, Xt, s, t):
+        '''
+        Infer the probability distribution over a batch of sequences at timestep `s` given
+        - `X0`: probability distribution predicted by model at timestep 0
+        - `Xt`: sequence indices at timestep `t`
+        - `s`: target timestep
+        - `t`: source timestep
+        
+        using Bayes' rule on Markov chain.
+        '''
         # WARNING: Very inefficient implementation with memory requirements O(BNV^2)
         # Redefine for all inherited classes by simplifying mathematically
         Qst = self.prod(s, t)                               # Shape: [b, Vs, Vt]
@@ -103,7 +121,8 @@ class Absorbing(Schedule):
     def forward(self, X, t):
         alpha = self.alpha(t)[:, None, None]
         corrupted = alpha * F.one_hot(X, self.V) + (1 - alpha) * self.pi(X.shape)
-        corrupted[X == self.pad_idx] = F.one_hot(torch.tensor(self.pad_idx, device=self.device), self.V).type_as(corrupted)
+        corrupted[X == self.pad_idx] = 0
+        corrupted[X == self.pad_idx, self.pad_idx] = 1
         return corrupted
 
     def infer(self, X0, Xt, s, t):

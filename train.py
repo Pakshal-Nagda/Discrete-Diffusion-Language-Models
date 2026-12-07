@@ -10,7 +10,7 @@ import wandb
 from tqdm import tqdm
 from datasets import load_dataset
 
-from mdlm import MDLM
+from diffusion import DLM
 from models import DiffusionTokenizer
 from losses import DiffusionLoss
 from utils import clean
@@ -31,7 +31,7 @@ class DLMDataset(Dataset):
 def collate_fn(tokenizer):
     return lambda batch: pad_sequence(batch, batch_first=True, padding_value=tokenizer.pad_token_id)
 
-def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss, optimizer: optim.Optimizer):
+def train_one_epoch(model: DLM, dataloader: DataLoader, loss_fn: DiffusionLoss, optimizer: optim.Optimizer):
     total_loss = 0
     model.train()
     for batch in tqdm(dataloader):
@@ -45,7 +45,7 @@ def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss,
     return total_loss / len(dataloader)
 
 def train(
-    model: MDLM,
+    model: DLM,
     train_loader: DataLoader,
     val_loader: DataLoader,
     loss_fn: DiffusionLoss,
@@ -90,9 +90,9 @@ def main(cfg: DictConfig):
                               shuffle=True, generator=torch.Generator().manual_seed(cfg.seed))
     val_loader = DataLoader(val_data, cfg.training.batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
     tokenizer.add_mask_token()
-    model = MDLM(
+    model = DLM(
         instantiate(cfg.model, vocab_size=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, seed=cfg.seed),
-        instantiate(cfg.noise, V=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, device=device),
+        instantiate(cfg.noise, vocab_size=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, device=device),
         instantiate(cfg.sampler, seed=cfg.seed, device=device)
     ).to(device)
     loss_fn = instantiate(cfg.training.loss, dlm=model)

@@ -2,6 +2,7 @@ from torch import nn
 import torch.nn.functional as F
 
 class DiffusionLoss(nn.Module):
+    '''Base class for losses used in diffusion'''
     def __init__(self, dlm):
         super().__init__()
         self.dlm = dlm
@@ -10,6 +11,7 @@ class DiffusionLoss(nn.Module):
         pass
 
 class MDLMLoss(DiffusionLoss):
+    '''Simplified NELBO loss under SUBS parameterization (Sahoo et al.)'''
     def forward(self, y_pred, y, t=None):
         if t is None:
             raise ValueError('t is required for the computation of MDLMLoss')

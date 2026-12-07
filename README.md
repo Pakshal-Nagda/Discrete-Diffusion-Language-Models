@@ -11,20 +11,39 @@ This repository contains a from-scratch implementation of discrete diffusion lan
     The implementation is agnostic of all these three component choices and can behave as either a D3PM or MDLM based on the above three choices.
 - `models.py`: Defines the BERT-style neural architecture that supports the DLM.  
     TODO:
-    - Refine the encoder implementation to support SUBS parameterization.
     - Add support for time embeddings.
-    - Define own tokenizers here instead of relying on pretrained ones.
 - `noise_schedule.py`: Defines several popular choices for noise schedules and the parameter alpha.
-- `sampler.py`: Models every randomness associated in MDLM (except the initialization of base model's weights), including the sampling of timesteps for forward/reverse process and the sampling of intermediate sequences based on model's predictions.  
-    TODO:
-    - Implement a variety of popular choices of samplers, currently it is just the uniform sampler.
-    - Include support for temperature, topk and DLM-specific other sampling strategies.
+- `sampler.py`: Handles every randomness associated in MDLM (except the initialization of base model's weights and dataset preparation), including the sampling of timesteps for forward/reverse process and the sampling of intermediate sequences based on model's predictions.
 - `losses.py`: Defines classes to compute the diffusion loss to train the DLM.  
     TODO:
     - Currently includes only MDLM loss, implement other common loss functions from D3PM and others.
 - `utils.py`: Miscellaneous functions used frequently across the codebase.
-- `train.py`: Script to train a custom diffusion model by pulling together a dataset, a DLM model and a loss.  
-    To be added soon.
-- `generate.py`: Generate tokens from a pretrained DLM by prompting with a prefill involving mask tokens.  
-    TODO:
-    - Add support for providing all hyperparameters in a yaml file for easy plug-and-play generation.
+- `train.py`: Script to train a custom diffusion model by pulling together a dataset, a DLM model and a loss.
+- `generate.py`: Generate tokens from a pretrained DLM by prompting with a prefill involving mask tokens.
+
+## Instructions to run and generate
+- Install requirements
+    ```
+    pip install -r requirements.txt
+    pip install --pre --upgrade hydra-core              # Hydra 1.4 (pre-release version currently) is required 
+    ```
+- Train a model (hyperparameters are taken from `hyperparams.yaml` by default but can be overridden)
+    ```
+    python train.py \
+        noise.alpha._target_=noise_schedule.Cosine \    # Overriding noise.alpha
+        weights=checkpoints/Cosine                      # Overriding the directory path for storing weights
+    ```
+- Run inference on a pretrained model (hyperparameters are taken from `hyperparams.yaml` by default but can be overridden)
+    ```
+    python generate.py \
+        noise.alpha._target_=noise_schedule.Cosine \    # Overrides need to be the same as during training
+        weights=checkpoints/Cosine \                    # Overriding weights directory path
+        +weightfile=epoch_30.pt \                       # Weights file (required argument)
+        +'prefill="some inp[MASK]t as prefill"'         # Prefill input to the model (required argument)
+        +length=20                                      # Length of output to be generated (required argument)
+    ```
+
+## LLM Usage
+All code was ideated, designed and written by me from scratch and I take full responsibility of it.  
+**Gemini** (in Google AI mode) and **ChatGPT** were used to resolve queries about the workings of PyTorch tensor indexing, Huggingface Tokenizers, Hydra, W&B and dataset cleaning libraries.  
+**Gemini 4 Hydrogen** was prompted thrice to point out critical bugs in the entire codebase, which were all resolved by me manually.  

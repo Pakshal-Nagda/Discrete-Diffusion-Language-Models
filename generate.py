@@ -4,11 +4,11 @@ from transformers import PreTrainedTokenizer
 import hydra
 from hydra.utils import instantiate, to_absolute_path, UNSAFE_DISABLE_EXECUTION_CHECKS
 from omegaconf import DictConfig
-from mdlm import MDLM
+from diffusion import DLM
 from models import DiffusionTokenizer
 from utils import verify_tokenizer
 
-def generate(model: MDLM, tokenizer: PreTrainedTokenizer, prefill: str, length: int):
+def generate(model: DLM, tokenizer: PreTrainedTokenizer, prefill: str, length: int):
     verify_tokenizer(tokenizer)
     if model.model.max_length < length:
         raise ValueError('Input longer than context length')
@@ -26,7 +26,7 @@ def main(cfg: DictConfig):
     device = cfg.device if cfg.device != 'auto' else 'cuda' if torch.cuda.is_available() else 'cpu'
     tokenizer = DiffusionTokenizer(to_absolute_path(cfg.data.vocab), model_max_length=cfg.model.max_length)
     tokenizer.add_mask_token()
-    model = MDLM(
+    model = DLM(
         instantiate(cfg.model, vocab_size=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, seed=cfg.seed),
         instantiate(cfg.noise, V=tokenizer.vocab_size, pad_idx=tokenizer.pad_token_id, device=device),
         instantiate(cfg.sampler, seed=cfg.seed, device=device)

@@ -6,7 +6,7 @@ data:
   name: wikitext-2-raw-v1
   vocab: vocab.json
 model:
-  _target_: models.BaseModel
+  _target_: models.SUBS
   d_model: 256
   n_layers: 4
   n_head: 4
@@ -16,9 +16,9 @@ noise:
   alpha:
     _target_: noise_schedule.Loglinear
 sampler:
-  _target_: sampler.Sampler
+  _target_: sampler.Stratified
   n_steps: 128
-  eps: 1e-5
+  eps: 1e-3
 training:
   epochs: 30
   batch_size: 128

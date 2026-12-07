@@ -6,6 +6,7 @@ import torch.nn.functional as F
 from transformers import PreTrainedTokenizer
 
 class BaseModel(nn.Module):
+    '''Base class of a simple transformer encoder with bidirectional attention'''
     def __init__(self, d_model, vocab_size, n_layers, n_head, max_length, pad_idx, seed=108):
         super().__init__()
         self.d_model = d_model
@@ -15,7 +16,7 @@ class BaseModel(nn.Module):
         torch.random.manual_seed(seed)
         self.embed = nn.Embedding(vocab_size, d_model, padding_idx=pad_idx)
         self.pos_embed = nn.Embedding(max_length, d_model)
-        self.unembed = nn.Linear(d_model, vocab_size - 1)
+        self.unembed = nn.Linear(d_model, vocab_size)
         self.encoder = nn.TransformerEncoder(
             nn.TransformerEncoderLayer(d_model, n_head, 4 * d_model, batch_first=True),
             n_layers
@@ -24,11 +25,10 @@ class BaseModel(nn.Module):
     def forward(self, X):
         X_embed = self.embed(X) + self.positional(X)
         X_enc = self.encoder(X_embed, src_key_padding_mask=(X == self.pad_idx))
-        logits = F.pad(self.unembed(X_enc), (0, 1), "constant", -torch.inf)
-        unmask = torch.where(X != self.vocab_size - 1)
+        logits = self.unembed(X_enc)
         logits[..., self.pad_idx] = -torch.inf
-        logits[unmask] = -torch.inf
-        logits[*unmask, X[unmask]] = 0
+        logits[X == self.pad_idx] = -torch.inf
+        logits[X == self.pad_idx, self.pad_idx] = 0
         return logits
 
     def positional(self, X):
@@ -37,7 +37,35 @@ class BaseModel(nn.Module):
             raise ValueError('Input longer than context window size')
         return self.pos_embed(idx)
 
+class SUBS(BaseModel):
+    '''
+    SUBS Parameterization (Sahoo et al.) improves the performance of masked diffusion models
+    by simplifying the MDLM objective:
+    - Zero masking probabilities: Mask tokens are never predicted
+    - Carry over unmasking: Unmasked tokens are never rewritten
+    '''
+    def __init__(self, d_model, vocab_size, n_layers, n_head, max_length, pad_idx, seed=108):
+        super().__init__(d_model, vocab_size, n_layers, n_head, max_length, pad_idx, seed)
+        self.unembed = nn.Linear(d_model, vocab_size - 1)
+
+    def forward(self, X):
+        X_embed = self.embed(X) + self.positional(X)
+        X_enc = self.encoder(X_embed, src_key_padding_mask=(X == self.pad_idx))
+        logits = self.unembed(X_enc)
+        logits[..., self.pad_idx] = -torch.inf
+
+        # Zero masking probabilities
+        logits = F.pad(logits, (0, 1), "constant", -torch.inf)
+
+        # Carry over unmasking
+        unmask = torch.where(X != self.vocab_size - 1)
+        logits[unmask] = -torch.inf
+        logits[*unmask, X[unmask]] = 0
+
+        return logits
+
 class DiffusionTokenizer(PreTrainedTokenizer):
+    '''A minimal implementation of a custom pretrained tokenizer that supports'''
     def __init__(self, vocab_file, pad_token="[PAD]", **kwargs):
         self.vocab_files_names = {"vocab_file": vocab_file}
         with open(vocab_file, "r", encoding="utf-8") as f:
@@ -53,6 +81,7 @@ class DiffusionTokenizer(PreTrainedTokenizer):
         return self.vocab | self.added_tokens_encoder
 
     def _tokenize(self, text):
+        # NOTE: This is currently valid only for character-based vocabularies.
         out = []
         i = 0
         while i < len(text):
@@ -97,4 +126,5 @@ class DiffusionTokenizer(PreTrainedTokenizer):
         return (vocab_file,)
 
     def add_mask_token(self, mask_token='[MASK]'):
+        '''Adds a mask token to the vocabulary of the tokenizer'''
         self.add_special_tokens(self.special_tokens_map | {"mask_token": mask_token})

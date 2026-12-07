@@ -1,8 +1,11 @@
 import torch
 import torch.nn.functional as F
+from diffusion import DLM
+from torch.utils.data import DataLoader
 
 @torch.no_grad()
-def ppl_single_pass(model, dataloader):
+def ppl_single_pass(model: DLM, dataloader: DataLoader):
+    '''Estimates the upper bound on perplexity of `model` on `dataloader` using a single denoising step'''
     logppl = 0
     model.eval()
     for t, corrupted, clean in dataloader:
@@ -15,7 +18,8 @@ def ppl_single_pass(model, dataloader):
     return torch.exp(logppl / len(dataloader))
 
 @torch.no_grad()
-def mdlm_loss_and_ppl(model, dataloader):
+def mdlm_loss_and_ppl(model: DLM, dataloader: DataLoader):
+    '''Computes MDLM loss and upper bound on perplexity of `model` on `dataloader`'''
     loss = 0
     logppl = 0
     model.eval()
