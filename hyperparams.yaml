@@ -7,9 +7,9 @@ data:
   vocab: vocab.json
 model:
   _target_: models.BaseModel
-  d_model: 384
-  n_layers: 8
-  n_head: 6
+  d_model: 256
+  n_layers: 4
+  n_head: 4
   max_length: 512
 noise:
   _target_: noise_schedule.Absorbing
@@ -20,16 +20,14 @@ sampler:
   n_steps: 128
   eps: 1e-5
 training:
-  epochs: 50
-  batch_size: 96
+  epochs: 30
+  batch_size: 128
   loss:
     _target_: losses.MDLMLoss
   optimizer:
     _target_: torch.optim.AdamW
-    lr: 5e-4
-    betas: [0.9, 0.95]
-    weight_decay: 0.05
-  save_checkpoints_every: 25
+    lr: 1e-4
+  save_checkpoints_every: 5
   metrics_fn:
     _target_: metrics.mdlm_loss_and_ppl
 wandb:
