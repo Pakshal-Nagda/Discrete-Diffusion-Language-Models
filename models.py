@@ -39,6 +39,7 @@ class BaseModel(nn.Module):
 
 class DiffusionTokenizer(PreTrainedTokenizer):
     def __init__(self, vocab_file, pad_token="[PAD]", **kwargs):
+        self.vocab_files_names = {"vocab_file": vocab_file}
         with open(vocab_file, "r", encoding="utf-8") as f:
             self.vocab = dict(json.load(f))
         self.ids_to_tokens = {v: k for k, v in self.vocab.items()}

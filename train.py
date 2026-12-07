@@ -2,6 +2,7 @@ import os
 import torch
 from torch import optim
 from torch.utils.data import Dataset, DataLoader
+from torch.nn.utils.rnn import pad_sequence
 import hydra
 from hydra.utils import instantiate, to_absolute_path, UNSAFE_DISABLE_EXECUTION_CHECKS
 from omegaconf import DictConfig, OmegaConf
@@ -15,8 +16,11 @@ from losses import DiffusionLoss
 from utils import clean
 
 class DLMDataset(Dataset):
-    def __init__(self, data):
-        self.data = data
+    def __init__(self, data, tokenizer):
+        self.data = [
+            tokenizer(seq, truncation=True, return_tensors='pt', add_special_tokens=False).input_ids.flatten()
+            for seq in data
+        ]
 
     def __len__(self):
         return len(self.data)
@@ -25,7 +29,7 @@ class DLMDataset(Dataset):
         return self.data[key]
 
 def collate_fn(tokenizer):
-    return lambda batch: tokenizer(batch, padding=True, truncation=True, return_tensors='pt', add_special_tokens=False).input_ids
+    return lambda batch: pad_sequence(batch, batch_first=True, padding_value=tokenizer.pad_token_id)
 
 def train_one_epoch(model: MDLM, dataloader: DataLoader, loss_fn: DiffusionLoss, optimizer: optim.Optimizer):
     total_loss = 0
@@ -76,12 +80,12 @@ def train(
 @hydra.main('.', 'hyperparams', execution_whitelist=UNSAFE_DISABLE_EXECUTION_CHECKS)
 def main(cfg: DictConfig):
     resolved_cfg = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
-    wandb.init(cfg.wandb.entity, cfg.wandb.project, config=resolved_cfg, mode=cfg.wandb.mode)
+    wandb.init(entity=cfg.wandb.entity, project=cfg.wandb.project, config=resolved_cfg, mode=cfg.wandb.mode)
     device = cfg.device if cfg.device != 'auto' else 'cuda' if torch.cuda.is_available() else 'cpu'
     tokenizer = DiffusionTokenizer(to_absolute_path(cfg.data.vocab), model_max_length=cfg.model.max_length)
     dataset = clean(load_dataset(cfg.data.path, cfg.data.name), cfg.model.max_length)
-    train_data = DLMDataset(dataset["train"]["text"])
-    val_data = DLMDataset(dataset["validation"]["text"])
+    train_data = DLMDataset(dataset["train"]["text"], tokenizer)
+    val_data = DLMDataset(dataset["validation"]["text"], tokenizer)
     train_loader = DataLoader(train_data, cfg.training.batch_size, collate_fn=collate_fn(tokenizer), drop_last=True,
                               shuffle=True, generator=torch.Generator().manual_seed(cfg.seed))
     val_loader = DataLoader(val_data, cfg.training.batch_size, collate_fn=collate_fn(tokenizer), drop_last=True, shuffle=False)
