@@ -1,6 +1,7 @@
 import torch
 import re
 from anyascii import anyascii
+from textwrap import wrap
 
 def verify_tokenizer(tokenizer):
     '''Check if the mask token is at the end of the vocabulary'''
@@ -19,7 +20,7 @@ def batch_index(Q, X):
         index=X[:, None].expand(-1, -1, Q.shape[-1])
     )
 
-def clean(dataset):
+def clean(dataset, max_length):
     '''Applies basic cleaning and preprocessing to a given Dataset'''
     def clean_batch(batch):
         cleaned = []
@@ -41,5 +42,6 @@ def clean(dataset):
             if re.fullmatch(r'\s*(=\s?)+.*(=\s?)+', text):
                 continue
             cleaned.append(text)
+        cleaned = wrap('\n'.join(cleaned), max_length, replace_whitespace=False)
         return {"text": cleaned}
     return dataset.map(clean_batch, batched=True, num_proc=4).filter(lambda x: len(x["text"]) > 100)

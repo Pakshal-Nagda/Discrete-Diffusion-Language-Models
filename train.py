@@ -79,7 +79,7 @@ def main(cfg: DictConfig):
     wandb.init(cfg.wandb.entity, cfg.wandb.project, config=resolved_cfg, mode=cfg.wandb.mode)
     device = cfg.device if cfg.device != 'auto' else 'cuda' if torch.cuda.is_available() else 'cpu'
     tokenizer = DiffusionTokenizer(to_absolute_path(cfg.data.vocab), model_max_length=cfg.model.max_length)
-    dataset = clean(load_dataset(cfg.data.path, cfg.data.name))
+    dataset = clean(load_dataset(cfg.data.path, cfg.data.name), cfg.model.max_length)
     train_data = DLMDataset(dataset["train"]["text"])
     val_data = DLMDataset(dataset["validation"]["text"])
     train_loader = DataLoader(train_data, cfg.training.batch_size, collate_fn=collate_fn(tokenizer), drop_last=True,
