@@ -1,0 +1,6 @@
+torch
+transformers
+datasets
+anyascii
+hydra-core
+wandb

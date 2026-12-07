@@ -27,4 +27,4 @@ def mdlm_loss_and_ppl(model, dataloader):
         loss += -(rate / (1 - alpha)) @ ce.sum(dim=-1) / len(clean)
         length = (clean != model.model.pad_idx).sum(dim=-1)
         logppl += (1 / length) @ (-(rate / (1 - alpha)) * ce.sum(dim=-1)) / len(clean)
-    return loss / len(dataloader), torch.exp(logppl / len(dataloader))
+    return {"Val Loss": loss / len(dataloader), "Val Perplexity": torch.exp(logppl / len(dataloader))}

@@ -18,9 +18,10 @@ noise:
 sampler:
   _target_: sampler.Sampler
   n_steps: 128
+  eps: 1e-5
 training:
   epochs: 50
-  batch_size: 32
+  batch_size: 96
   loss:
     _target_: losses.MDLMLoss
   optimizer:
@@ -31,3 +32,7 @@ training:
   save_checkpoints_every: 25
   metrics_fn:
     _target_: metrics.mdlm_loss_and_ppl
+wandb:
+  entity: Diffusion-LLMs
+  project: MDLM
+  mode: online

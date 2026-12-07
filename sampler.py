@@ -1,14 +1,15 @@
 import torch
 
 class Sampler:
-    def __init__(self, n_steps, seed=108, device=None):
+    def __init__(self, n_steps, eps=1e-5, seed=108, device=None):
         self.n_steps = n_steps
+        self.eps = eps
         self.rng_cpu = torch.Generator(device='cpu').manual_seed(seed)
         self.rng = torch.Generator(device=device).manual_seed(seed)
 
     def init(self, X):
         n = len(X)
-        t = (torch.arange(0, n) + torch.rand((n,), generator=self.rng_cpu)) / n
+        t = (torch.arange(0, n) + self.eps + (1 - self.eps) * torch.rand((n,), generator=self.rng_cpu)) / n
         return t.to(X.device)
 
     def steps(self, X, n_steps=None):

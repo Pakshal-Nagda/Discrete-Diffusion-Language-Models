@@ -4,7 +4,8 @@ from torch import optim
 from torch.utils.data import Dataset, DataLoader
 import hydra
 from hydra.utils import instantiate, to_absolute_path, UNSAFE_DISABLE_EXECUTION_CHECKS
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
+import wandb
 from tqdm import tqdm
 from datasets import load_dataset
 
@@ -62,21 +63,20 @@ def train(
     del val_batches
 
     # Run epochs
-    train_history = []
-    val_history = []
     os.makedirs(checkpoint_dir, exist_ok=True)
     for epoch in range(1, epochs + 1):
         train_loss = train_one_epoch(model, train_loader, loss_fn, optimizer)
         val_metrics = instantiate(metrics_fn, model, val_loader)
-        train_history.append(train_loss)
-        val_history.append(val_metrics)
-        print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} | Val metrics: {", ".join(f"{met:.3f}" for met in val_metrics)}')
+        wandb.log({"Epoch": epoch, "Train Loss": train_loss} | val_metrics)
+        print(f'Epoch: {epoch} | Train loss: {train_loss:.3f} |',
+              ' | '.join(f'{met}: {val:.3f}' for met, val in val_metrics.items()))
         if epoch % save_checkpoints_every == 0:
             torch.save(model.state_dict(), os.path.join(checkpoint_dir, f'epoch_{epoch}.pt'))
-    return train_history, val_history
 
 @hydra.main('.', 'hyperparams', execution_whitelist=UNSAFE_DISABLE_EXECUTION_CHECKS)
 def main(cfg: DictConfig):
+    resolved_cfg = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
+    wandb.init(cfg.wandb.entity, cfg.wandb.project, config=resolved_cfg, mode=cfg.wandb.mode)
     device = cfg.device if cfg.device != 'auto' else 'cuda' if torch.cuda.is_available() else 'cpu'
     tokenizer = DiffusionTokenizer(to_absolute_path(cfg.data.vocab), model_max_length=cfg.model.max_length)
     dataset = clean(load_dataset(cfg.data.path, cfg.data.name))
@@ -93,8 +93,9 @@ def main(cfg: DictConfig):
     ).to(device)
     loss_fn = instantiate(cfg.training.loss, dlm=model)
     optimizer = instantiate(cfg.training.optimizer, params=model.parameters())
-    train_hist, val_hist = train(model, train_loader, val_loader, loss_fn, optimizer, cfg.training.epochs,
+    train(model, train_loader, val_loader, loss_fn, optimizer, cfg.training.epochs,
         cfg.weights, cfg.training.save_checkpoints_every, cfg.training.metrics_fn)
+    wandb.finish()
 
 if __name__== '__main__':
     main()
